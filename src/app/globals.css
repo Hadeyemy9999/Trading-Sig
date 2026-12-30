@@ -44,6 +44,11 @@
   outline-offset: 2px;
 }
 
+:where(a, button, [role="button"], input, select, textarea) {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgba(31, 79, 216, 0.18);
+}
+
 .skip-link {
   position: absolute;
   top: -4rem;

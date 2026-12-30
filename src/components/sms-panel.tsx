@@ -278,6 +278,7 @@ export function SmsPanel({ settings, available, actions }: SmsPanelProps) {
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
+                  spellCheck={false}
                   maxLength={6}
                   value={code}
                   onChange={(event) => setCode(event.target.value)}

@@ -27,7 +27,7 @@ export function AppNav({
       <div className="flex items-center justify-between gap-3 px-4 pt-4 min-[900px]:px-6 min-[900px]:pt-8">
         <Link
           href="/watch"
-          className="font-display text-xl font-semibold tracking-[-0.03em] text-surface"
+          className="font-display text-xl font-semibold tracking-[-0.03em] text-surface transition-colors hover:text-paper/80"
         >
           Bellwether
         </Link>

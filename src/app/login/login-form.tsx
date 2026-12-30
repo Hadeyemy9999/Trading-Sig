@@ -78,6 +78,7 @@ function LoginFormRound({
           name="email"
           type="email"
           autoComplete="email"
+          spellCheck={false}
           required
           value={email}
           onChange={(event) => setEmail(event.target.value)}
