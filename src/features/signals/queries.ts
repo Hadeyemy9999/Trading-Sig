@@ -1,5 +1,6 @@
 import type { Database } from '@/lib/database.types'
 import { createServerSupabaseClient } from '@/lib/supabase/server'
+import { SIGNAL_PAGE_SIZE, toSignalPage } from './pagination'
 import type { Signal } from './types'
 
 export type ScanRun = {
@@ -41,6 +42,26 @@ export async function listRecentSignals(limit: number): Promise<Signal[]> {
 
   if (error) throw new Error('Failed to load signals')
   return (data ?? []).map(mapSignalRow)
+}
+
+export async function listSignalPage(input: {
+  cursor: number | null
+  pageSize?: number
+}): Promise<{ items: Signal[]; nextCursor: number | null }> {
+  const pageSize = input.pageSize ?? SIGNAL_PAGE_SIZE
+  const supabase = await createServerSupabaseClient()
+  const base = supabase
+    .from('signals')
+    .select(
+      'id, seq, instrument, timeframe, bar_open_time, direction, entry_price, stop_price, target_price, atr, strategy_version, created_at',
+    )
+  const filtered = input.cursor === null ? base : base.lt('seq', input.cursor)
+  const { data, error } = await filtered
+    .order('seq', { ascending: false })
+    .limit(pageSize + 1)
+
+  if (error) throw new Error('Failed to load signals')
+  return toSignalPage((data ?? []).map(mapSignalRow), pageSize)
 }
 
 export async function getLatestScanRun(): Promise<ScanRun | null> {
