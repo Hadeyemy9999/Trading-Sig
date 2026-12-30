@@ -39,6 +39,11 @@
   }
 }
 
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-cobalt);
+  outline-offset: 2px;
+}
+
 .skip-link {
   position: absolute;
   top: -4rem;
