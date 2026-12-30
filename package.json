@@ -12,7 +12,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "worker": "tsx src/features/worker/main.ts",
-    "worker:once": "tsx src/features/worker/main.ts --once"
+    "worker:once": "tsx src/features/worker/main.ts --once",
+    "db:reset": "supabase db reset",
+    "db:test": "supabase test db",
+    "db:types": "supabase gen types typescript --local > src/lib/database.types.ts"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

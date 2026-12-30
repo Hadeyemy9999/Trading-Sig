@@ -1,0 +1,1 @@
+-- Local seed data intentionally left empty. Tests create and roll back their own rows.
