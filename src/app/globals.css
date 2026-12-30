@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-ink: #14213d;
+  --color-ink-soft: #263655;
+  --color-paper: #f2f5f4;
+  --color-surface: #ffffff;
+  --color-cobalt: #1f4fd8;
+  --color-amber: #f4b740;
+  --color-long: #0b7a5a;
+  --color-short: #c43d32;
+  --color-muted: #5b6675;
+  --color-line: #d4dde2;
+  --font-display: var(--font-bricolage), "Bricolage Grotesque", sans-serif;
+  --font-body: var(--font-instrument), "Instrument Sans", sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-paper);
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-instrument), "Instrument Sans", sans-serif;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+.skip-link {
+  position: absolute;
+  top: -4rem;
+  left: 1rem;
+  z-index: 50;
+  padding: 0.5rem 0.75rem;
+  border-radius: 2px;
+  background-color: var(--color-ink);
+  color: var(--color-surface);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  top: 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
