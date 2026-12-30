@@ -5,9 +5,11 @@ import { encryptPii, generateToken, hashOtp, hashToken, safeEqualHex } from '@/l
 import { getWebEnv } from '@/lib/env'
 import {
   TELEGRAM_LINK_TTL_MS,
+  setChannelEnabledSchema,
   smsCodeRequestSchema,
   smsCodeVerifySchema,
   type ActionResult,
+  type SetChannelEnabledInput,
 } from './action-types'
 import { smsCodeMessage } from './messages'
 import { createTwilioSender } from './providers'
@@ -22,6 +24,8 @@ import { buildTelegramStartLink } from './telegram'
 
 const SMS_UNAVAILABLE_MESSAGE = 'SMS is not set up yet. Use Telegram for now.'
 const SEND_FAILED_MESSAGE = 'We could not send the text. Try again in a moment.'
+const DISCONNECT_FAILED_MESSAGE = 'We could not disconnect Telegram. Try again.'
+const UPDATE_ALERTS_FAILED_MESSAGE = 'We could not update alerts. Try again.'
 
 async function adminClient() {
   const { createAdminSupabaseClient } = await import('@/lib/supabase/admin')
@@ -38,6 +42,83 @@ async function optionalUser() {
 
 function errorResult(code: string, message: string) {
   return { ok: false as const, error: { code, message } }
+}
+
+export async function disconnectTelegram(): Promise<ActionResult<{ disconnected: true }>> {
+  const user = await requireUser()
+
+  try {
+    const admin = await adminClient()
+    const { error: deleteError } = await admin
+      .from('telegram_links')
+      .delete()
+      .eq('user_id', user.id)
+    if (deleteError) return errorResult('action_failed', DISCONNECT_FAILED_MESSAGE)
+
+    const { error: updateError } = await admin
+      .from('alert_preferences')
+      .update({ telegram_enabled: false })
+      .eq('user_id', user.id)
+    if (updateError) return errorResult('action_failed', DISCONNECT_FAILED_MESSAGE)
+
+    return { ok: true, data: { disconnected: true } }
+  } catch {
+    return errorResult('action_failed', DISCONNECT_FAILED_MESSAGE)
+  }
+}
+
+export async function setChannelEnabled(
+  input: SetChannelEnabledInput,
+): Promise<ActionResult<SetChannelEnabledInput>> {
+  const user = await requireUser()
+  const parsed = setChannelEnabledSchema.safeParse(input)
+  if (!parsed.success) {
+    return errorResult('invalid_input', 'That channel setting is not valid.')
+  }
+
+  const { channel, enabled } = parsed.data
+
+  try {
+    const admin = await adminClient()
+
+    if (enabled && channel === 'telegram') {
+      const { data: link, error: linkError } = await admin
+        .from('telegram_links')
+        .select('user_id')
+        .eq('user_id', user.id)
+        .maybeSingle()
+      if (linkError) return errorResult('action_failed', UPDATE_ALERTS_FAILED_MESSAGE)
+      if (!link) {
+        return errorResult('channel_not_ready', 'Connect Telegram first, then turn alerts on.')
+      }
+    }
+
+    if (enabled && channel === 'sms') {
+      const { data: destination, error: destinationError } = await admin
+        .from('sms_destinations')
+        .select('user_id')
+        .eq('user_id', user.id)
+        .maybeSingle()
+      if (destinationError) return errorResult('action_failed', UPDATE_ALERTS_FAILED_MESSAGE)
+      if (!destination) {
+        return errorResult('channel_not_ready', 'Verify your phone first, then turn SMS alerts on.')
+      }
+    }
+
+    const update =
+      channel === 'telegram'
+        ? { telegram_enabled: enabled }
+        : { sms_enabled: enabled }
+    const { error: updateError } = await admin
+      .from('alert_preferences')
+      .update(update)
+      .eq('user_id', user.id)
+    if (updateError) return errorResult('action_failed', UPDATE_ALERTS_FAILED_MESSAGE)
+
+    return { ok: true, data: { channel, enabled } }
+  } catch {
+    return errorResult('action_failed', UPDATE_ALERTS_FAILED_MESSAGE)
+  }
 }
 
 export async function createTelegramLink(): Promise<ActionResult<{ url: string }>> {
