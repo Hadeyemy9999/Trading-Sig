@@ -368,7 +368,7 @@ describe('ACTIVE_STRATEGY', () => {
   })
 
   it('returns a short fresh breakout', () => {
-    const bars = barsFromRows([...flatRows(54), { high: '99', low: '97', close: '98' }])
+    const bars = barsFromRows([...flatRows(54), { high: '100', low: '98', close: '98' }])
     expect(ACTIVE_STRATEGY.evaluate(bars)).toMatchObject({
       direction: 'short',
       entryPrice: '98',
@@ -394,8 +394,8 @@ describe('ACTIVE_STRATEGY', () => {
 
   it('does not fire when the trend filter disagrees', () => {
     const highTrend = Array.from({ length: 30 }, () => ({ high: '111', low: '109', close: '110' }))
-    const lowTrend = Array.from({ length: 24 }, () => ({ high: '91', low: '89', close: '90' }))
-    const bars = barsFromRows([...highTrend, ...lowTrend, { high: '93', low: '90', close: '92' }])
+    const lowTrend = Array.from({ length: 20 }, () => ({ high: '93', low: '89', close: '90' }))
+    const bars = barsFromRows([...highTrend, ...lowTrend, { high: '95', low: '92', close: '94' }])
     expect(ACTIVE_STRATEGY.evaluate(bars)).toBeNull()
   })
 
