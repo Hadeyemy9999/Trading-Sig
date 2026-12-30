@@ -1,25 +1,49 @@
 'use server'
 
 import { requireUser } from '@/lib/auth'
-import { generateToken, hashToken } from '@/lib/crypto'
+import { encryptPii, generateToken, hashOtp, hashToken, safeEqualHex } from '@/lib/crypto'
 import { getWebEnv } from '@/lib/env'
-import { TELEGRAM_LINK_TTL_MS, type ActionResult } from './action-types'
+import {
+  TELEGRAM_LINK_TTL_MS,
+  smsCodeRequestSchema,
+  smsCodeVerifySchema,
+  type ActionResult,
+} from './action-types'
+import { smsCodeMessage } from './messages'
+import { createTwilioSender } from './providers'
+import {
+  SMS_CODE_MAX_ATTEMPTS,
+  SMS_CODE_TTL_MS,
+  SMS_RATE_WINDOW_MS,
+  canRequestSmsCode,
+  generateSmsCode,
+} from './sms'
 import { buildTelegramStartLink } from './telegram'
+
+const SMS_UNAVAILABLE_MESSAGE = 'SMS is not set up yet. Use Telegram for now.'
+const SEND_FAILED_MESSAGE = 'We could not send the text. Try again in a moment.'
 
 async function adminClient() {
   const { createAdminSupabaseClient } = await import('@/lib/supabase/admin')
   return createAdminSupabaseClient()
 }
 
-export async function createTelegramLink(): Promise<ActionResult<{ url: string }>> {
-  let user
+async function optionalUser() {
   try {
-    user = await requireUser()
+    return await requireUser()
   } catch {
-    return {
-      ok: false,
-      error: { code: 'unauthorized', message: 'Sign in again to connect Telegram.' },
-    }
+    return null
+  }
+}
+
+function errorResult(code: string, message: string) {
+  return { ok: false as const, error: { code, message } }
+}
+
+export async function createTelegramLink(): Promise<ActionResult<{ url: string }>> {
+  const user = await optionalUser()
+  if (!user) {
+    return errorResult('unauthorized', 'Sign in again to connect Telegram.')
   }
 
   try {
@@ -48,12 +72,174 @@ export async function createTelegramLink(): Promise<ActionResult<{ url: string }
       data: { url: buildTelegramStartLink(env.telegramBotUsername, token) },
     }
   } catch {
-    return {
-      ok: false,
-      error: {
-        code: 'unavailable',
-        message: 'We could not create the Telegram link. Try again in a moment.',
-      },
+    return errorResult(
+      'unavailable',
+      'We could not create the Telegram link. Try again in a moment.',
+    )
+  }
+}
+
+export async function sendSmsCode(
+  input: { phone: string },
+): Promise<ActionResult<{ last4: string }>> {
+  const parsed = smsCodeRequestSchema.safeParse(input)
+  if (!parsed.success) {
+    return errorResult(
+      'invalid_phone',
+      'That phone number does not look right. Check it and try again.',
+    )
+  }
+
+  const user = await optionalUser()
+  if (!user) {
+    return errorResult('unauthorized', 'Sign in again to continue.')
+  }
+
+  try {
+    const env = getWebEnv()
+    if (!env.twilio) {
+      return errorResult('sms_unavailable', SMS_UNAVAILABLE_MESSAGE)
     }
+
+    const admin = await adminClient()
+    const now = new Date()
+    const windowStart = new Date(now.getTime() - SMS_RATE_WINDOW_MS).toISOString()
+    const { count, error: countError } = await admin
+      .from('sms_verification_codes')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .gte('created_at', windowStart)
+
+    if (countError) return errorResult('send_failed', SEND_FAILED_MESSAGE)
+    if (!canRequestSmsCode(count ?? 0)) {
+      return errorResult(
+        'rate_limited',
+        'You requested too many codes. Wait 15 minutes and try again.',
+      )
+    }
+
+    const phone = parsed.data.phone
+    const last4 = phone.slice(-4)
+    const phoneCiphertext = encryptPii(phone, env.piiEncryptionKey)
+    const code = generateSmsCode()
+    const codeHash = hashOtp(user.id, code)
+    const expiresAt = new Date(now.getTime() + SMS_CODE_TTL_MS)
+
+    const { error: insertError } = await admin.from('sms_verification_codes').insert({
+      user_id: user.id,
+      phone_ciphertext: phoneCiphertext,
+      phone_last4: last4,
+      code_hash: codeHash,
+      expires_at: expiresAt.toISOString(),
+      attempts: 0,
+      consumed_at: null,
+    })
+    if (insertError) return errorResult('send_failed', SEND_FAILED_MESSAGE)
+
+    const statusCallbackUrl = new URL('/api/webhooks/twilio/status', env.appUrl).toString()
+    const send = createTwilioSender(env.twilio, statusCallbackUrl)
+
+    try {
+      await send(phone, smsCodeMessage(code))
+    } catch {
+      await admin
+        .from('sms_verification_codes')
+        .update({ consumed_at: new Date().toISOString() })
+        .eq('user_id', user.id)
+        .eq('code_hash', codeHash)
+        .is('consumed_at', null)
+      return errorResult('send_failed', SEND_FAILED_MESSAGE)
+    }
+
+    return { ok: true, data: { last4 } }
+  } catch {
+    return errorResult('send_failed', SEND_FAILED_MESSAGE)
+  }
+}
+
+export async function verifySmsCode(
+  input: { code: string },
+): Promise<ActionResult<{ last4: string }>> {
+  const parsed = smsCodeVerifySchema.safeParse(input)
+  if (!parsed.success) {
+    return errorResult('invalid_code', 'Enter the 6-digit code from the text message.')
+  }
+
+  const user = await optionalUser()
+  if (!user) {
+    return errorResult('unauthorized', 'Sign in again to continue.')
+  }
+
+  try {
+    const env = getWebEnv()
+    if (!env.twilio) {
+      return errorResult('sms_unavailable', SMS_UNAVAILABLE_MESSAGE)
+    }
+
+    const admin = await adminClient()
+    const { data: codeRow, error: loadError } = await admin
+      .from('sms_verification_codes')
+      .select(
+        'id, user_id, phone_ciphertext, phone_last4, code_hash, expires_at, attempts, consumed_at, created_at',
+      )
+      .eq('user_id', user.id)
+      .is('consumed_at', null)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    if (loadError) {
+      return errorResult('sms_unavailable', 'We could not verify the code. Try again in a moment.')
+    }
+    if (!codeRow) {
+      return errorResult('invalid_code', 'Request a new code.')
+    }
+
+    const now = new Date()
+    if (new Date(codeRow.expires_at).getTime() <= now.getTime()) {
+      return errorResult('expired_code', 'That code has expired. Send a new code.')
+    }
+    if (codeRow.attempts >= SMS_CODE_MAX_ATTEMPTS) {
+      return errorResult('too_many_attempts', 'Too many tries. Send a new code.')
+    }
+
+    const actualHash = hashOtp(user.id, parsed.data.code)
+    if (!safeEqualHex(actualHash, codeRow.code_hash)) {
+      const nextAttempts = codeRow.attempts + 1
+      await admin
+        .from('sms_verification_codes')
+        .update({ attempts: nextAttempts })
+        .eq('id', codeRow.id)
+        .eq('code_hash', codeRow.code_hash)
+        .eq('attempts', codeRow.attempts)
+        .is('consumed_at', null)
+
+      if (nextAttempts >= SMS_CODE_MAX_ATTEMPTS) {
+        return errorResult('too_many_attempts', 'Too many tries. Send a new code.')
+      }
+      return errorResult('invalid_code', 'That code does not match. Check it and try again.')
+    }
+
+    const { data: activated, error: activateError } = await admin.rpc(
+      'activate_sms_destination',
+      {
+        p_code_id: codeRow.id,
+        p_user_id: user.id,
+        p_phone_ciphertext: codeRow.phone_ciphertext,
+        p_phone_last4: codeRow.phone_last4,
+        p_now: now.toISOString(),
+      },
+    )
+
+    if (activateError) {
+      return errorResult('sms_unavailable', 'We could not verify the code. Try again in a moment.')
+    }
+    if (activated !== true) {
+      return errorResult('expired_code', 'That code is no longer valid. Request a new code.')
+    }
+
+    return { ok: true, data: { last4: codeRow.phone_last4 } }
+  } catch {
+    return errorResult('sms_unavailable', SMS_UNAVAILABLE_MESSAGE)
   }
 }

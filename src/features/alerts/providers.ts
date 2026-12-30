@@ -1,3 +1,6 @@
+import twilio from 'twilio'
+import type { TwilioConfig } from '@/lib/env'
+
 const TELEGRAM_TIMEOUT_MS = 10_000
 
 export class AlertSendError extends Error {
@@ -35,6 +38,43 @@ export function toAlertSendError(error: unknown, baseCode = 'provider_error'): A
     return new AlertSendError(`${baseCode}_rejected`, false, 'Message delivery failed')
   }
   return new AlertSendError(baseCode, true, 'Message delivery failed')
+}
+
+export type TwilioCreateMessage = (input: {
+  to: string
+  body: string
+  messagingServiceSid: string
+  statusCallback: string
+}) => Promise<{ sid: string }>
+
+export function createTwilioSender(
+  config: TwilioConfig,
+  statusCallbackUrl: string,
+  createMessage?: TwilioCreateMessage,
+): (to: string, body: string) => Promise<{ messageId: string }> {
+  let client: ReturnType<typeof twilio> | null = null
+
+  const sendMessage: TwilioCreateMessage =
+    createMessage ??
+    (async (input) => {
+      if (!client) client = twilio(config.accountSid, config.authToken)
+      const message = await client.messages.create(input)
+      return { sid: message.sid }
+    })
+
+  return async (to, body) => {
+    try {
+      const { sid } = await sendMessage({
+        to,
+        body,
+        messagingServiceSid: config.messagingServiceSid,
+        statusCallback: statusCallbackUrl,
+      })
+      return { messageId: sid }
+    } catch (error) {
+      throw toAlertSendError(error, 'twilio_send')
+    }
+  }
 }
 
 export async function sendTelegramMessage(

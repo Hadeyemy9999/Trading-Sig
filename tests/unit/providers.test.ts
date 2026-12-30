@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
-import { AlertSendError, sendTelegramMessage } from '@/features/alerts/providers'
+import { AlertSendError, createTwilioSender, sendTelegramMessage } from '@/features/alerts/providers'
 
 const TOKEN = 'test-bot-token'
 
@@ -104,5 +104,57 @@ describe('sendTelegramMessage', () => {
       if (previous !== undefined) process.env.TELEGRAM_BOT_TOKEN = previous
       else delete process.env.TELEGRAM_BOT_TOKEN
     }
+  })
+})
+
+describe('createTwilioSender', () => {
+  const config = {
+    accountSid: 'AC123',
+    authToken: 'twilio-auth-secret',
+    messagingServiceSid: 'MG123',
+  }
+  const callbackUrl = 'http://localhost:3000/api/webhooks/twilio/status'
+
+  it('passes the destination, body, service SID, and callback URL and returns the message ID', async () => {
+    const createMessage = vi.fn(async () => ({ sid: 'SM123' }))
+    const send = createTwilioSender(config, callbackUrl, createMessage)
+
+    await expect(send('+14155550123', 'hello')).resolves.toEqual({ messageId: 'SM123' })
+
+    expect(createMessage).toHaveBeenCalledWith({
+      to: '+14155550123',
+      body: 'hello',
+      messagingServiceSid: 'MG123',
+      statusCallback: callbackUrl,
+    })
+  })
+
+  it.each([503, 429])('marks a Twilio %s error as retryable without leaking the auth token', async (status) => {
+    const createMessage = vi.fn(async () => {
+      throw Object.assign(new Error(`provider failed with ${config.authToken}`), { status })
+    })
+    const send = createTwilioSender(config, callbackUrl, createMessage)
+
+    const error = await send('+14155550123', 'hello').catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(AlertSendError)
+    expect(error).toMatchObject({ retryable: true })
+    expect((error as Error).message).not.toContain(config.authToken)
+  })
+
+  it('marks a Twilio 400 error as non-retryable and an error without a status as retryable', async () => {
+    const rejected = createTwilioSender(config, callbackUrl, async () => {
+      throw Object.assign(new Error('bad request'), { status: 400 })
+    })
+    const rejectedError = await rejected('+14155550123', 'hello').catch((caught: unknown) => caught)
+    expect(rejectedError).toBeInstanceOf(AlertSendError)
+    expect(rejectedError).toMatchObject({ retryable: false })
+
+    const unknown = createTwilioSender(config, callbackUrl, async () => {
+      throw new Error('socket closed')
+    })
+    const unknownError = await unknown('+14155550123', 'hello').catch((caught: unknown) => caught)
+    expect(unknownError).toBeInstanceOf(AlertSendError)
+    expect(unknownError).toMatchObject({ retryable: true })
   })
 })
