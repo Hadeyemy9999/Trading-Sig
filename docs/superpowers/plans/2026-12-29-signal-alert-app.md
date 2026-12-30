@@ -6,7 +6,7 @@
 
 **Architecture:** A Next.js 16 App Router web app reads signals and user settings from Supabase with row-level security. A separate long-running Node worker in the same repository scans the active strategy through a market-data provider on a 15-minute schedule, saves signals, and dispatches Telegram and Twilio messages through a database-backed delivery queue. Supabase Auth handles email magic links. No broker connection exists. The selected provider adapter uses Deriv's public WebSocket. [The options review](../specs/2026-12-29-market-data-options.md) keeps Twelve Data as the documented paid fallback.
 
-**Tech Stack:** Node 24, Next.js 16.5.3 (App Router), React 19.3.1, TypeScript 7.1.2 strict, Tailwind CSS 4.3.5, Zod 4.6.7, decimal.js 10.6.0, Supabase JS 2.121.0, Supabase SSR 0.12.7, Twilio 6.4.1, Vitest 5.1.2, Testing Library 16.3.3, tsx 4.23.18.
+**Tech Stack:** Node 24, Next.js 16.5.3 (App Router), React 19.3.1, TypeScript 6.0.3 strict, Tailwind CSS 4.3.5, Zod 4.6.7, decimal.js 10.6.0, Supabase JS 2.121.0, Supabase SSR 0.12.7, Twilio 6.4.1, Vitest 5.1.2, Testing Library 16.3.3, tsx 4.23.18.
 
 **Spec:**
 
