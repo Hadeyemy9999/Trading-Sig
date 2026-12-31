@@ -8,3 +8,6 @@ supabase/.temp
 .superpowers/
 next-env.d.ts
 *.tsbuildinfo
+/freebuff-sites-build/
+/.open-next/
+/.wrangler/
