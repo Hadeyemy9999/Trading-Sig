@@ -148,6 +148,19 @@ The worker must run continuously for scans, alerts, and retries. `--once` does n
 - Do not use Vercel Cron (or another low-frequency cron) for this schedule. The worker owns the minute ticks, retries, and stale-delivery recovery. One worker instance is the first deployment target; the database claim function and unique delivery key protect against duplicate sends.
 - The browser never calls Telegram, Twilio, Deriv, or the Supabase service-role key. The web app never scans or sends alerts during a page request.
 
+### Deploying the web app to Vercel
+
+Vercel can host the web app only. It does not run the long-lived worker; keep the worker on a separate always-on Node host as described above.
+
+1. Push the repository to GitHub, then import it in Vercel. Use the default build command (`npm run build`).
+2. In Vercel, open Project Settings → Environment Variables and add every value from the section 3 table for Production and Preview. Vercel does not read `.env` from GitHub. Never commit a real `.env`; `.env.example` lists the names only and is safe to push.
+3. Set `APP_URL` to your Vercel URL or custom domain. Use `https` and no trailing slash.
+4. Update Supabase Authentication → URL Configuration with the Vercel `APP_URL` and its `/auth/callback` redirect URL. Register the Telegram webhook again with the Vercel URL (section 5).
+5. Redeploy after you add or change environment variables, so the web app reads the new values.
+6. Start the worker on its own host with the same Supabase, PII, Telegram, and optional Twilio values. The worker does not need `SUPABASE_ANON_KEY`, `TELEGRAM_BOT_USERNAME`, or `TELEGRAM_WEBHOOK_SECRET`. Do not use Vercel Cron for scans or alerts.
+
+For local development with Vercel CLI, `npx vercel env pull .env.local` writes the project values to `.env.local`, which Next.js loads and `.gitignore` ignores.
+
 ## 9. Operations
 
 ### Scan runs and delivery states
