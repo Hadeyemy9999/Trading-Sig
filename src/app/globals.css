@@ -1,16 +1,17 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-ink: #14213d;
-  --color-ink-soft: #263655;
-  --color-paper: #f2f5f4;
-  --color-surface: #ffffff;
-  --color-cobalt: #1f4fd8;
-  --color-amber: #f4b740;
-  --color-long: #0b7a5a;
-  --color-short: #c43d32;
-  --color-muted: #5b6675;
-  --color-line: #d4dde2;
+  /* Dark theme palette (inspired by dribbble dark marketing landing) */
+  --color-ink: #e8e8f0;
+  --color-ink-soft: #a1a1aa;
+  --color-paper: #0a0a12;
+  --color-surface: #12121e;
+  --color-cobalt: #3b82f6;
+  --color-amber: #a78bfa;
+  --color-long: #10b981;
+  --color-short: #ef4444;
+  --color-muted: #9ca3af;
+  --color-line: #2a2a3a;
   --font-display: var(--font-bricolage), "Bricolage Grotesque", sans-serif;
   --font-body: var(--font-instrument), "Instrument Sans", sans-serif;
 }
@@ -46,7 +47,7 @@
 
 :where(a, button, [role="button"], input, select, textarea) {
   touch-action: manipulation;
-  -webkit-tap-highlight-color: rgba(31, 79, 216, 0.18);
+  -webkit-tap-highlight-color: rgba(59, 130, 246, 0.18);
 }
 
 .skip-link {
@@ -57,7 +58,7 @@
   padding: 0.5rem 0.75rem;
   border-radius: 2px;
   background-color: var(--color-ink);
-  color: var(--color-surface);
+  color: var(--color-paper);
   font-size: 0.875rem;
   font-weight: 600;
 }
@@ -110,8 +111,8 @@
   width: 14px;
   height: 14px;
   border-radius: 9999px;
-  background-color: var(--color-ink);
-  box-shadow: 0 22px 0 0 var(--color-ink);
+  background-color: var(--color-paper);
+  box-shadow: 0 22px 0 0 var(--color-paper);
   pointer-events: none;
 }
 
