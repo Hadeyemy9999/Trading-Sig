@@ -90,7 +90,9 @@ For a hosted Supabase project:
 4. Configure custom SMTP for production; Supabase's built-in email sender is for development only.
 5. Regenerate types against the project if its schema changes (or run `npm run db:types` against a linked project with the Supabase CLI).
 
-The login email must land on `/auth/callback` with a `code` query parameter. The callback exchanges that code for a cookie session and redirects only to a safe internal path. Do not point the magic link directly at `/watch` or another app page.
+The login page signs in with a Supabase email and password, and `/signup` creates a new Supabase user with an email and password. If **Confirm Email** is on in Supabase, the new user must open the confirmation email before signing in. The confirmation link lands on `/auth/callback`. You can also add or edit users in the Supabase dashboard under Authentication → Users. Sign Out ends the session and returns to `/login`.
+
+If Supabase sends an email link, it must land on `/auth/callback` with a `code` query parameter. The callback exchanges that code for a cookie session and redirects only to a safe internal path. Do not point an email link directly at `/watch` or another app page.
 
 ## 5. Telegram setup
 
@@ -186,7 +188,7 @@ A worker that crashes mid-send can leave a row in `sending`. On every dispatch t
 
 Run these checks in a non-production environment with seeded data where noted; do not use production credentials for test signals.
 
-1. **Magic link:** request a sign-in link for an allowed email, confirm the email lands on `/auth/callback?code=...`, and confirm an invalid/expired callback route shows a safe error. Confirm signed-out app routes redirect to `/login`.
+1. **Password sign-in:** sign in with an account created in Supabase, confirm a wrong password shows a safe error, and confirm Sign Out returns to `/login` and ends the session. Confirm signed-out app routes redirect to `/login`. If email links are enabled, confirm `/auth/callback` with an invalid or expired code shows a safe error.
 2. **Telegram link and live alert:** open `/alerts`, select **Connect Telegram**, press Start in Telegram, refresh `/alerts`, turn Telegram alerts on, then run a forced test signal (for example a non-production strategy scan or seeded enqueue) and confirm the exact Telegram template arrives once. Confirm a repeated Telegram webhook update produces no duplicate action, and Disconnect stops further sends.
 3. **Twilio test SMS and callback:** verify a phone with a code, confirm the exact SMS code message and alert template, and confirm the status callback moves the delivery from `sent` to `delivered` (and a failed callback to `failed`). Confirm an out-of-order callback cannot move a final state backward, and a duplicate callback has no effect.
 4. **Forced test signal:** in a non-production environment, make one scan produce a test signal and confirm one `scan_runs` row (status, bar open time, signal ID), one signal per bar, and one delivery per eligible channel. Confirm a re-scan or re-enqueue does not create duplicate delivery rows.

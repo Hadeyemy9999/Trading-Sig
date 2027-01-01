@@ -1,4 +1,4 @@
 export type LoginFormState = {
-  status: 'idle' | 'sent' | 'error'
+  status: 'idle' | 'error'
   message: string
 }
