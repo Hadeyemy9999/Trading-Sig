@@ -1,17 +1,17 @@
 import { z } from 'zod'
 import type { Bar } from '@/features/signals/types'
+import { derivSymbolFor } from './instruments'
 import { MarketDataError, type MarketDataProvider } from './provider'
+import { derivGranularity, timeframeMs, type Timeframe } from './timeframes'
 
 export { MarketDataError } from './provider'
+export { derivSymbolFor } from './instruments'
 
 export const DERIV_PUBLIC_URL = 'wss://api.derivws.com/trading/v1/options/ws/public'
 
-const DERIV_SYMBOLS: Record<string, string> = {
-  'XAU/USD': 'frxXAUUSD',
-}
-const BAR_MS = 3_600_000
 const DEFAULT_TIMEOUT_MS = 10_000
 const REQUEST_ID = 1
+const DEFAULT_CANDLE_COUNT = 120
 
 export type DerivSocket = {
   addEventListener(type: string, listener: (event: unknown) => void): void
@@ -45,7 +45,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-export function normalizeDerivCandles(values: unknown[], now: Date): Bar[] {
+export function normalizeDerivCandles(
+  values: unknown[],
+  now: Date,
+  timeframe: Timeframe = '1h',
+): Bar[] {
   const byEpoch = new Map<number, DerivCandle>()
 
   for (const value of values) {
@@ -54,6 +58,7 @@ export function normalizeDerivCandles(values: unknown[], now: Date): Bar[] {
     byEpoch.set(parsed.data.epoch, parsed.data)
   }
 
+  const barMs = timeframeMs(timeframe)
   return [...byEpoch.values()]
     .sort((left, right) => left.epoch - right.epoch)
     .map((candle) => ({
@@ -63,7 +68,7 @@ export function normalizeDerivCandles(values: unknown[], now: Date): Bar[] {
       low: String(candle.low),
       close: String(candle.close),
     }))
-    .filter((bar) => bar.openTime.getTime() + BAR_MS <= now.getTime())
+    .filter((bar) => bar.openTime.getTime() + barMs <= now.getTime())
 }
 
 export function createDerivProvider(config: DerivProviderConfig = {}): MarketDataProvider {
@@ -74,10 +79,9 @@ export function createDerivProvider(config: DerivProviderConfig = {}): MarketDat
   return {
     name: 'deriv_public',
     async fetchClosedBars(instrument, timeframe, now) {
-      if (timeframe !== '1h') throw new MarketDataError('invalid', 'Unsupported market request')
       if (Number.isNaN(now.getTime())) throw new MarketDataError('invalid', 'Unsupported market request')
 
-      const symbol = DERIV_SYMBOLS[instrument]
+      const symbol = derivSymbolFor(instrument)
       if (!symbol) throw new MarketDataError('invalid', 'Unsupported market request')
 
       return new Promise<Bar[]>((resolve, reject) => {
@@ -115,9 +119,9 @@ export function createDerivProvider(config: DerivProviderConfig = {}): MarketDat
               JSON.stringify({
                 ticks_history: symbol,
                 adjust_start_time: 1,
-                count: 120,
+                count: DEFAULT_CANDLE_COUNT,
                 end: 'latest',
-                granularity: 3600,
+                granularity: derivGranularity(timeframe),
                 style: 'candles',
                 req_id: REQUEST_ID,
               }),
@@ -146,7 +150,7 @@ export function createDerivProvider(config: DerivProviderConfig = {}): MarketDat
               return
             }
             if (parsed.msg_type === 'candles' && Array.isArray(parsed.candles)) {
-              const bars = normalizeDerivCandles(parsed.candles, now)
+              const bars = normalizeDerivCandles(parsed.candles, now, timeframe)
               finish(null, bars)
               return
             }

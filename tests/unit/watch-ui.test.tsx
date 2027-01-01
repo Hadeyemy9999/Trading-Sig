@@ -13,41 +13,67 @@ afterEach(cleanup)
 const signal: Signal = {
   id: 'signal-1',
   seq: 1,
-  instrument: 'XAU/USD',
-  timeframe: '1h',
-  strategyVersion: 'xauusd-1h-donchian-20-ema50-atr14-v1',
-  barOpenTime: new Date('2026-12-29T13:00:00Z'),
+  instrument: 'EUR/USD',
+  timeframe: '1m',
+  strategyVersion: 'binary-1m-ema15-ema50-cross-v1',
+  barOpenTime: new Date('2026-12-29T13:59:00Z'),
   direction: 'long',
-  entryPrice: '2341.2',
-  stopPrice: '2326.8',
-  targetPrice: '2370',
-  atr: '9.6',
-  createdAt: new Date('2026-12-29T13:00:05Z'),
+  entryPrice: '1.08542',
+  stopPrice: '1.08542',
+  targetPrice: '1.08542',
+  atr: '0',
+  createdAt: new Date('2026-12-29T14:00:05Z'),
 }
 
 describe('SignalTicket', () => {
-  it('renders one heading, direction, levels, close time, and disclaimer', () => {
+  it('renders one heading, BUY direction, entry, duration, close time, and disclaimer', () => {
     const { container } = render(<SignalTicket signal={signal} />)
     const headings = screen.getAllByRole('heading', { level: 2 })
     expect(headings).toHaveLength(1)
-    expect(headings[0]).toHaveTextContent('XAU/USD Long signal')
+    expect(headings[0]).toHaveTextContent('EUR/USD BUY signal')
 
     const ticket = container.querySelector('section')
     expect(ticket).not.toBeNull()
     if (!ticket) return
 
-    expect(ticket).toHaveTextContent('Long')
-    expect(within(ticket).getByText('LONG')).toHaveAttribute('aria-hidden', 'true')
-    expect(within(ticket).getByText('Breakout at 2,341.20')).toBeInTheDocument()
-    for (const label of ['Entry', 'Stop', 'Target']) {
+    expect(within(ticket).getByText('BUY')).toHaveAttribute('aria-hidden', 'true')
+    expect(
+      within(ticket).getByText('EMA 15 × EMA 50 crossover at 1.08542'),
+    ).toBeInTheDocument()
+    for (const label of ['Entry', 'Trade duration', 'Entry window']) {
       expect(within(ticket).getByText(label)).toBeInTheDocument()
     }
-    expect(within(ticket).getByText('2,370.00')).toBeInTheDocument()
-    expect(within(ticket).getByText('2R')).toBeInTheDocument()
+    expect(within(ticket).getAllByText('1.08542').length).toBeGreaterThan(0)
+    expect(within(ticket).getByText('15 min')).toBeInTheDocument()
+    expect(within(ticket).getByText('5 min')).toBeInTheDocument()
+    expect(within(ticket).getByText('1M bars · 1-minute')).toBeInTheDocument()
     expect(within(ticket).getByText('Bar closed 29 Dec 2026, 14:00 UTC')).toBeInTheDocument()
     expect(
       within(ticket).getByText('Signal only. Check your broker before you trade.'),
     ).toBeInTheDocument()
+  })
+
+  it('reads the strategy text and timeframe from the old Donchian version', () => {
+    const oldSignal: Signal = {
+      ...signal,
+      id: 'signal-old',
+      instrument: 'XAU/USD',
+      timeframe: '1h',
+      strategyVersion: 'xauusd-1h-donchian-20-ema50-atr14-v1',
+      entryPrice: '2341.5',
+      barOpenTime: new Date('2026-12-29T13:00:00Z'),
+    }
+    const { container } = render(<SignalTicket signal={oldSignal} />)
+    const ticket = container.querySelector('section')
+    expect(ticket).not.toBeNull()
+    if (!ticket) return
+
+    expect(
+      within(ticket).getByText('Donchian 20 breakout × EMA 50 at 2,341.50'),
+    ).toBeInTheDocument()
+    expect(within(ticket).getByText('1H bars · 1-hour')).toBeInTheDocument()
+    expect(within(ticket).getByText('Bar closed 29 Dec 2026, 14:00 UTC')).toBeInTheDocument()
+    expect(within(ticket).queryByText(/EMA 15/)).not.toBeInTheDocument()
   })
 })
 
@@ -85,7 +111,7 @@ describe('StatusLine', () => {
     )
 
     expect(screen.getByText(/check failed, so it sent no alert/)).toBeInTheDocument()
-    expect(screen.getByText(/14:16 UTC/)).toBeInTheDocument()
+    expect(screen.getByText(/14:02 UTC/)).toBeInTheDocument()
   })
 
   it('shows the last check time and success for a succeeded scan', () => {
@@ -95,7 +121,7 @@ describe('StatusLine', () => {
           id: 'scan-2',
           status: 'succeeded',
           finishedAt: new Date('2026-12-29T14:01:00Z'),
-          barOpenTime: new Date('2026-12-29T13:00:00Z'),
+          barOpenTime: new Date('2026-12-29T14:00:00Z'),
           signalId: signal.id,
         }}
         now={new Date('2026-12-29T14:02:00Z')}
@@ -104,7 +130,7 @@ describe('StatusLine', () => {
 
     expect(screen.getByText(/Succeeded\./)).toBeInTheDocument()
     expect(screen.getByText(/14:01 UTC/)).toBeInTheDocument()
-    expect(screen.getByText(/14:16 UTC/)).toBeInTheDocument()
+    expect(screen.getByText(/14:02 UTC/)).toBeInTheDocument()
   })
 })
 
@@ -150,7 +176,7 @@ describe('SignalTable', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
-  it('renders an accessible table with delivery words for a signal', () => {
+  it('renders an accessible table with pair, duration and delivery words for a signal', () => {
     const views: Record<string, DeliveryView[]> = {
       [signal.id]: [
         { channel: 'telegram', state: 'sent' },
@@ -165,12 +191,37 @@ describe('SignalTable', () => {
     const region = screen.getByRole('region', { name: 'Recent signals' })
     expect(region).toContainElement(table)
     expect(region).toHaveAttribute('tabindex', '0')
-    expect(within(table).getByRole('columnheader', { name: 'Bar closed' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: 'Pair' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: 'Duration' })).toBeInTheDocument()
     expect(within(table).getByRole('columnheader', { name: 'SMS' })).toBeInTheDocument()
+    expect(within(table).getByText('EUR/USD')).toBeInTheDocument()
+    expect(within(table).getByText('EMA 15 × EMA 50 crossover')).toBeInTheDocument()
+    expect(within(table).getByText('1M')).toBeInTheDocument()
     expect(within(table).getByText('29 Dec 2026, 14:00 UTC')).toBeInTheDocument()
-    expect(within(table).getByText('Long')).toBeInTheDocument()
-    expect(within(table).getByText('2,341.20')).toBeInTheDocument()
+    expect(within(table).getByText('BUY')).toBeInTheDocument()
+    expect(within(table).getByText('1.08542')).toBeInTheDocument()
+    expect(within(table).getByText('15 min')).toBeInTheDocument()
     expect(within(table).getByText('Sent')).toBeInTheDocument()
     expect(within(table).getByText('Off')).toBeInTheDocument()
+  })
+
+  it('shows the old Donchian strategy text and 1H timeframe for a stored XAU/USD signal', () => {
+    const oldSignal: Signal = {
+      ...signal,
+      id: 'signal-old',
+      instrument: 'XAU/USD',
+      timeframe: '1h',
+      strategyVersion: 'xauusd-1h-donchian-20-ema50-atr14-v1',
+      barOpenTime: new Date('2026-12-29T13:00:00Z'),
+    }
+    render(
+      <SignalTable signals={[oldSignal]} deliveriesBySignal={{}} caption="Signal history" />,
+    )
+
+    const table = screen.getByRole('table', { name: 'Signal history' })
+    expect(within(table).getByText('Donchian 20 breakout × EMA 50')).toBeInTheDocument()
+    expect(within(table).getByText('1H')).toBeInTheDocument()
+    expect(within(table).queryByText(/EMA 15/)).not.toBeInTheDocument()
+    expect(within(table).queryByText(/EMA 50 crossover/)).not.toBeInTheDocument()
   })
 })

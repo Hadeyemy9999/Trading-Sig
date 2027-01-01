@@ -1,14 +1,30 @@
 import type { DeliveryView } from '@/features/alerts/queries'
-import { formatBarClose } from '@/features/signals/format'
+import { timeframeShort } from '@/features/market/timeframes'
+import { describeSignalStrategy, formatBarClose } from '@/features/signals/format'
+import { getStrategy } from '@/features/signals/registry'
 import type { Signal } from '@/features/signals/types'
-import { formatDirection, formatPrice } from '@/lib/format'
+import { formatQuote, formatTradeDirection } from '@/lib/format'
 import { deliveryStateLabel } from './delivery-status-list'
 
-const HEADERS = ['Bar closed', 'Direction', 'Entry', 'Stop', 'Target', 'Telegram', 'SMS'] as const
+const HEADERS = [
+  'Pair',
+  'Strategy',
+  'Bar closed',
+  'Direction',
+  'Entry',
+  'Duration',
+  'Telegram',
+  'SMS',
+] as const
 
 function deliveryCell(views: DeliveryView[] | undefined, channel: 'telegram' | 'sms'): string {
   const view = views?.find((item) => item.channel === channel)
   return deliveryStateLabel(view?.state ?? 'not_set_up')
+}
+
+function durationCell(signal: Signal): string {
+  const duration = getStrategy(signal.strategyVersion)?.durationMinutes
+  return duration === undefined ? '—' : `${duration} min`
 }
 
 export function SignalTable({
@@ -37,7 +53,7 @@ export function SignalTable({
       tabIndex={0}
       className="overflow-x-auto rounded-[4px] border-t border-line bg-surface"
     >
-      <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+      <table className="w-full min-w-[980px] border-collapse text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-b border-line">
@@ -55,11 +71,17 @@ export function SignalTable({
         <tbody>
           {signals.map((signal) => {
             const views = deliveriesBySignal[signal.id]
-            const direction = formatDirection(signal.direction)
+            const direction = formatTradeDirection(signal.direction)
+            const strategy = describeSignalStrategy(signal.strategyVersion, signal.timeframe)
             return (
               <tr key={signal.id} className="border-b border-line last:border-b-0">
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <span className="font-semibold text-ink">{signal.instrument}</span>{' '}
+                  <span className="text-xs text-muted">{timeframeShort(strategy.timeframe)}</span>
+                </td>
+                <td className="px-4 py-3 text-muted">{strategy.label}</td>
                 <td className="px-4 py-3 whitespace-nowrap text-muted tabular-nums">
-                  {formatBarClose(signal.barOpenTime)}
+                  {formatBarClose(signal.barOpenTime, strategy.timeframe)}
                 </td>
                 <td className="px-4 py-3">
                   <span
@@ -73,14 +95,9 @@ export function SignalTable({
                   </span>
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap tabular-nums">
-                  {formatPrice(signal.entryPrice)}
+                  {formatQuote(signal.entryPrice)}
                 </td>
-                <td className="px-4 py-3 whitespace-nowrap tabular-nums">
-                  {formatPrice(signal.stopPrice)}
-                </td>
-                <td className="px-4 py-3 whitespace-nowrap tabular-nums">
-                  {formatPrice(signal.targetPrice)}
-                </td>
+                <td className="px-4 py-3 whitespace-nowrap text-muted">{durationCell(signal)}</td>
                 <td className="px-4 py-3 whitespace-nowrap">{deliveryCell(views, 'telegram')}</td>
                 <td className="px-4 py-3 whitespace-nowrap">{deliveryCell(views, 'sms')}</td>
               </tr>

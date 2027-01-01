@@ -24,72 +24,83 @@ export type ScanDeps = {
 
 export type ScanResult = {
   status: 'succeeded' | 'failed'
-  signalId: string | null
-  barOpenTime: Date | null
+  signals: number
+  signalIds: string[]
+  failures: number
 }
 
-export async function runScan(deps: ScanDeps, now: Date): Promise<ScanResult> {
-  const startedAt = new Date(now.getTime())
+type InstrumentOutcome =
+  | { ok: true; signal: Signal | null }
+  | { ok: false; code: string }
 
-  const fail = async (
-    message: string,
-    signalId: string | null,
-    barOpenTime: Date | null,
-  ): Promise<ScanResult> => {
-    await deps.store.recordScanRun({
-      startedAt,
-      finishedAt: new Date(),
-      status: 'failed',
-      barOpenTime,
-      signalId,
-      message,
-    })
-    return { status: 'failed', signalId, barOpenTime }
-  }
-
+async function scanInstrument(
+  deps: ScanDeps,
+  instrument: string,
+  now: Date,
+): Promise<InstrumentOutcome> {
   let bars
   try {
-    bars = await deps.market.fetchClosedBars(deps.strategy.instrument, deps.strategy.timeframe, now)
+    bars = await deps.market.fetchClosedBars(instrument, deps.strategy.timeframe, now)
   } catch {
-    return fail('market_data_unavailable', null, null)
+    return { ok: false, code: 'market_data_unavailable' }
   }
 
   let candidate: StrategyCandidate | null
   try {
-    candidate = deps.strategy.evaluate(bars)
+    candidate = deps.strategy.evaluate(bars, instrument)
   } catch {
-    return fail('scan_failed', null, null)
+    return { ok: false, code: 'scan_failed' }
   }
 
-  let signalId: string | null = null
-  let barOpenTime: Date | null = null
+  if (!candidate) return { ok: true, signal: null }
 
-  if (candidate) {
-    barOpenTime = candidate.barOpenTime
-
-    let signal: Signal
-    try {
-      signal = await deps.store.saveSignal(candidate)
-    } catch {
-      return fail('scan_failed', null, barOpenTime)
-    }
-
-    signalId = signal.id
-    try {
-      await deps.store.enqueueDeliveries(signal.id)
-    } catch {
-      return fail('enqueue_failed', signalId, barOpenTime)
-    }
+  let signal: Signal
+  try {
+    signal = await deps.store.saveSignal(candidate)
+  } catch {
+    return { ok: false, code: 'scan_failed' }
   }
+
+  try {
+    await deps.store.enqueueDeliveries(signal.id)
+  } catch {
+    return { ok: false, code: 'enqueue_failed' }
+  }
+
+  return { ok: true, signal }
+}
+
+export async function runScan(deps: ScanDeps, now: Date): Promise<ScanResult> {
+  const startedAt = new Date(now.getTime())
+  const instruments = deps.strategy.instruments
+
+  const outcomes = await Promise.all(
+    instruments.map((instrument) => scanInstrument(deps, instrument, now)),
+  )
+
+  const signals = outcomes.flatMap((outcome) => (outcome.ok && outcome.signal ? [outcome.signal] : []))
+  const failures = outcomes.filter((outcome) => !outcome.ok)
+  const failedAll = failures.length === instruments.length
+  const firstFailure = failures[0]
+  const failureCode = firstFailure && !firstFailure.ok ? firstFailure.code : 'scan_failed'
+  const status = failedAll ? 'failed' : 'succeeded'
+  const message =
+    failures.length === 0 ? null : failedAll ? failureCode : 'partial_failure'
+  const firstSignal = signals[0] ?? null
 
   await deps.store.recordScanRun({
     startedAt,
     finishedAt: new Date(),
-    status: 'succeeded',
-    barOpenTime,
-    signalId,
-    message: null,
+    status,
+    barOpenTime: firstSignal?.barOpenTime ?? null,
+    signalId: firstSignal?.id ?? null,
+    message,
   })
 
-  return { status: 'succeeded', signalId, barOpenTime }
+  return {
+    status,
+    signals: signals.length,
+    signalIds: signals.map((signal) => signal.id),
+    failures: failures.length,
+  }
 }

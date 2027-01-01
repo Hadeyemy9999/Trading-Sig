@@ -1,10 +1,16 @@
-import { formatBarClose } from '@/features/signals/format'
+import { timeframeLabel, timeframeShort } from '@/features/market/timeframes'
+import { describeSignalStrategy, formatBarClose } from '@/features/signals/format'
+import { getStrategy } from '@/features/signals/registry'
 import type { Signal } from '@/features/signals/types'
-import { formatDirection, formatPrice } from '@/lib/format'
+import { formatQuote, formatTradeDirection } from '@/lib/format'
 
 export function SignalTicket({ signal }: { signal: Signal }) {
-  const direction = formatDirection(signal.direction)
+  const direction = formatTradeDirection(signal.direction)
   const isLong = signal.direction === 'long'
+  const strategy = getStrategy(signal.strategyVersion)
+  const display = describeSignalStrategy(signal.strategyVersion, signal.timeframe)
+  const duration = strategy?.durationMinutes
+  const entryWindow = strategy?.entryWindowMinutes
 
   return (
     <section
@@ -20,7 +26,9 @@ export function SignalTicket({ signal }: { signal: Signal }) {
 
       <div className="mt-4 flex flex-wrap items-baseline gap-x-2 text-sm leading-[1.4]">
         <span className="font-semibold text-ink">{signal.instrument}</span>
-        <span className="text-muted">1-hour bars</span>
+        <span className="text-muted">
+          {timeframeShort(display.timeframe)} bars · {timeframeLabel(display.timeframe)}
+        </span>
       </div>
 
       <p
@@ -29,37 +37,38 @@ export function SignalTicket({ signal }: { signal: Signal }) {
           isLong ? 'border-long text-long' : 'border-short text-short'
         }`}
       >
-        {direction.toUpperCase()}
+        {direction}
       </p>
 
-      <p className="mt-3 text-base leading-[1.55]">Breakout at {formatPrice(signal.entryPrice)}</p>
+      <p className="mt-3 text-base leading-[1.55]">
+        {display.label} at {formatQuote(signal.entryPrice)}
+      </p>
 
       <dl className="mt-5 grid grid-cols-3 gap-3">
         <div>
           <dt className="text-sm leading-[1.4] font-medium text-muted">Entry</dt>
           <dd className="mt-1 font-display text-[22px] leading-[1.15] font-semibold tabular-nums min-[900px]:text-[28px] min-[900px]:leading-[1.1]">
-            {formatPrice(signal.entryPrice)}
+            {formatQuote(signal.entryPrice)}
           </dd>
         </div>
         <div>
-          <dt className="text-sm leading-[1.4] font-medium text-muted">Stop</dt>
+          <dt className="text-sm leading-[1.4] font-medium text-muted">Trade duration</dt>
           <dd className="mt-1 font-display text-[22px] leading-[1.15] font-semibold tabular-nums min-[900px]:text-[28px] min-[900px]:leading-[1.1]">
-            {formatPrice(signal.stopPrice)}
+            {duration === undefined ? '—' : `${duration} min`}
           </dd>
         </div>
         <div>
-          <dt className="text-sm leading-[1.4] font-medium text-muted">Target</dt>
-          <dd className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-display text-[22px] leading-[1.15] font-semibold tabular-nums min-[900px]:text-[28px] min-[900px]:leading-[1.1]">
-            <span>{formatPrice(signal.targetPrice)}</span>
-            <span className="rounded-[2px] bg-amber px-1.5 py-0.5 font-body text-xs leading-[1.4] font-semibold text-ink">
-              2R
-            </span>
+          <dt className="text-sm leading-[1.4] font-medium text-muted">Entry window</dt>
+          <dd className="mt-1 font-display text-[22px] leading-[1.15] font-semibold tabular-nums min-[900px]:text-[28px] min-[900px]:leading-[1.1]">
+            {entryWindow === undefined ? '—' : `${entryWindow} min`}
           </dd>
         </div>
       </dl>
 
       <div className="mt-5 border-t border-dotted border-muted/60 pt-3">
-        <p className="text-sm leading-[1.4] text-muted">Bar closed {formatBarClose(signal.barOpenTime)}</p>
+        <p className="text-sm leading-[1.4] text-muted">
+          Bar closed {formatBarClose(signal.barOpenTime, display.timeframe)}
+        </p>
         <p className="mt-2 text-sm leading-[1.4] text-muted">
           Signal only. Check your broker before you trade.
         </p>

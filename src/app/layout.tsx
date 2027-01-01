@@ -1,5 +1,9 @@
 import type { Metadata } from 'next'
 import { Bricolage_Grotesque, Instrument_Sans } from 'next/font/google'
+import { SiteFooter } from '@/components/site-footer'
+import { SiteHeader } from '@/components/site-header'
+import { getCurrentUser } from '@/lib/auth'
+import { signOut } from '@/app/(app)/actions'
 import './globals.css'
 
 const bricolage = Bricolage_Grotesque({
@@ -21,17 +25,27 @@ export const metadata: Metadata = {
     default: 'Bellwether',
     template: '%s | Bellwether',
   },
-  description: 'Quiet signal alerts for XAU/USD.',
+  description: 'Quiet 1-minute EMA crossover alerts across major pairs.',
 }
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const user = await getCurrentUser()
+
   return (
     <html lang="en" className={`${bricolage.variable} ${instrument.variable}`}>
       <body>
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        {children}
+        <div className="flex min-h-dvh flex-col bg-paper">
+          <SiteHeader
+            signedIn={Boolean(user)}
+            email={user?.email ?? ''}
+            signOutAction={user ? signOut : null}
+          />
+          {children}
+          <SiteFooter />
+        </div>
       </body>
     </html>
   )

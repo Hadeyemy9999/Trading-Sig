@@ -1,6 +1,7 @@
 import type { Bar } from '@/features/signals/types'
+import type { Timeframe } from './timeframes'
 
-export type Timeframe = '1h'
+export type { Timeframe } from './timeframes'
 
 export type MarketDataErrorCode = 'provider' | 'invalid' | 'network'
 

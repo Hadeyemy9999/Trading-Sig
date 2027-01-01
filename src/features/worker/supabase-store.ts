@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AlertMessageSignal } from '@/features/alerts/messages'
+import type { Timeframe } from '@/features/market/timeframes'
+import { getStrategy } from '@/features/signals/registry'
 import { decryptPii } from '@/lib/crypto'
 import type { Database } from '@/lib/database.types'
 import { logEvent } from '@/lib/log'
@@ -162,19 +164,18 @@ export function createSupabaseDeliveryStore(client: Client, env: DeliveryStoreEn
     async loadContext(delivery: ClaimedDelivery): Promise<DeliveryContext> {
       const { data: signalRow, error: signalError } = await client
         .from('signals')
-        .select('instrument, timeframe, bar_open_time, direction, entry_price, stop_price, target_price')
+        .select('instrument, timeframe, bar_open_time, direction, entry_price, strategy_version')
         .eq('id', delivery.signalId)
         .maybeSingle()
       if (signalError || !signalRow) throw new Error('Signal unavailable')
 
       const signal: AlertMessageSignal = {
         instrument: signalRow.instrument,
-        timeframe: '1h',
+        timeframe: signalRow.timeframe as Timeframe,
         barOpenTime: new Date(signalRow.bar_open_time),
         direction: signalRow.direction,
         entryPrice: String(signalRow.entry_price),
-        stopPrice: String(signalRow.stop_price),
-        targetPrice: String(signalRow.target_price),
+        durationMinutes: getStrategy(signalRow.strategy_version)?.durationMinutes ?? null,
       }
 
       const { data: preferences, error: preferencesError } = await client

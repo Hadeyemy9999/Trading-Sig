@@ -1,6 +1,9 @@
 import type { User } from '@supabase/supabase-js'
 import { redirect } from 'next/navigation'
 
+export const RESET_COOKIE = 'bw-reset'
+export const RESET_COOKIE_MAX_AGE = 3600
+
 const SCHEME_PATTERN = /[a-z][a-z0-9+.-]*:/i
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/
 

@@ -52,26 +52,16 @@ describe('logEvent', () => {
 })
 
 describe('runTick', () => {
-  it('runs scan and dispatch on a scan minute, and still dispatches when scan fails', async () => {
+  it('runs scan and dispatch on every minute tick, and still dispatches when scan fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const scan = vi.fn(async () => {
       throw new Error('scan failed')
     })
     const dispatch = vi.fn(async () => {})
 
-    await runTick({ scan, dispatch, now: new Date('2026-12-29T14:16:00.000Z') })
-
-    expect(scan).toHaveBeenCalledTimes(1)
-    expect(dispatch).toHaveBeenCalledTimes(1)
-  })
-
-  it('skips scan when the minute is not due but still dispatches', async () => {
-    const scan = vi.fn(async () => {})
-    const dispatch = vi.fn(async () => {})
-
     await runTick({ scan, dispatch, now: new Date('2026-12-29T14:17:00.000Z') })
 
-    expect(scan).not.toHaveBeenCalled()
+    expect(scan).toHaveBeenCalledTimes(1)
     expect(dispatch).toHaveBeenCalledTimes(1)
   })
 
@@ -85,7 +75,7 @@ describe('runTick', () => {
     await expect(
       runTick({ scan, dispatch, now: new Date('2026-12-29T14:17:00.000Z') }),
     ).resolves.toBeUndefined()
-    expect(scan).not.toHaveBeenCalled()
+    expect(scan).toHaveBeenCalledTimes(1)
     expect(dispatch).toHaveBeenCalledTimes(1)
   })
 })

@@ -46,4 +46,25 @@ describe('GET /auth/callback', () => {
     expect(response.status).toBe(307)
     expect(response.headers.get('location')).toBe('http://localhost/watch')
   })
+
+  it('sends a password reset back to the reset page and clears the reset cookie', async () => {
+    exchangeCodeForSession.mockResolvedValue({ error: null })
+    const request = new NextRequest('http://localhost/auth/callback?code=abc&next=/signals', {
+      headers: { cookie: 'bw-reset=1' },
+    })
+    const response = await GET(request)
+    expect(response.status).toBe(307)
+    expect(response.headers.get('location')).toBe('http://localhost/reset-password')
+    expect(response.headers.get('set-cookie')).toMatch(/bw-reset=;.*Max-Age=0/i)
+  })
+
+  it('clears the reset cookie when the code exchange fails', async () => {
+    exchangeCodeForSession.mockResolvedValue({ error: { message: 'bad' } })
+    const request = new NextRequest('http://localhost/auth/callback?code=abc', {
+      headers: { cookie: 'bw-reset=1' },
+    })
+    const response = await GET(request)
+    expect(response.headers.get('location')).toBe('http://localhost/login?error=link')
+    expect(response.headers.get('set-cookie')).toMatch(/bw-reset=;.*Max-Age=0/i)
+  })
 })

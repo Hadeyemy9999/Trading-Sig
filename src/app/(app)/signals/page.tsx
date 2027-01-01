@@ -39,7 +39,7 @@ export default async function SignalsPage({ searchParams }: SignalsPageProps) {
         signals={page.items}
         deliveriesBySignal={deliveriesBySignal}
         caption="Signal history"
-        emptyMessage="No signals yet. The first one will appear here after a 1-hour bar closes through the channel."
+        emptyMessage="No signals yet. The first one will appear here after EMA 15 crosses EMA 50 on a closed 1M bar."
       />
 
       <SignalPageNav nextCursor={page.nextCursor} invalidCursor={invalidCursor} />

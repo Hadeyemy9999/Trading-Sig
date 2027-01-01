@@ -15,7 +15,9 @@ type LoginPageProps = {
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const { error, next } = await searchParams
   const initialError =
-    error === 'link' ? 'That sign-in link is invalid or has expired. Sign in with your password.' : ''
+    error === 'link'
+      ? 'That link is invalid or has expired. Sign in with your password, or request a new one.'
+      : ''
 
   return (
     <AuthShell title="Sign in">
@@ -24,6 +26,15 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         next={typeof next === 'string' ? next : undefined}
       />
       <p className="mt-4 text-sm leading-[1.4] text-muted">
+        Forgot your password?{' '}
+        <Link
+          href="/forgot-password"
+          className="font-semibold text-cobalt underline underline-offset-4 transition-colors hover:text-ink"
+        >
+          Reset it
+        </Link>
+      </p>
+      <p className="mt-2 text-sm leading-[1.4] text-muted">
         No account yet?{' '}
         <Link
           href="/signup"

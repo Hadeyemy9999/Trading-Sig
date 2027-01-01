@@ -46,9 +46,8 @@ async function main(): Promise<void> {
     const result = await runScan({ strategy: ACTIVE_STRATEGY, market, store: signalStore }, now)
     logEvent('info', 'scan_finished', {
       scanStatus: result.status,
-      signalId: result.signalId,
-      barOpenTime: result.barOpenTime ? result.barOpenTime.toISOString() : null,
-      count: result.signalId ? 1 : 0,
+      signalCount: result.signals,
+      failureCount: result.failures,
     })
   }
 

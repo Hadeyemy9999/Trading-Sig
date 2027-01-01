@@ -27,8 +27,8 @@ export function DispatchPanel({
             No signal yet.
           </h2>
           <p className="mt-2 text-base leading-[1.55] text-muted">
-            Bellwether checks again about {nextCheck}. A signal appears here when a 1-hour bar
-            closes through the channel.
+            Bellwether checks again about {nextCheck}. A signal appears here when a
+            1-minute bar closes with a fresh EMA 15 × EMA 50 crossover.
           </p>
           <Link
             href="/alerts"

@@ -31,10 +31,11 @@ export function createDonchianEmaBreakoutStrategy(config: DonchianEmaBreakoutCon
 
   return {
     version: config.version,
-    instrument: config.instrument,
+    label: `Donchian ${config.channelPeriod} breakout × EMA ${config.emaPeriod}`,
     timeframe: config.timeframe,
+    instruments: [config.instrument],
     minBars,
-    evaluate(bars) {
+    evaluate(bars, instrument) {
       if (bars.length < minBars) return null
 
       const current = bars.at(-1)
@@ -85,7 +86,7 @@ export function createDonchianEmaBreakoutStrategy(config: DonchianEmaBreakoutCon
       if (direction === 'short' && !(stop.gt(entry) && target.lt(entry))) return null
 
       const candidate: StrategyCandidate = {
-        instrument: config.instrument,
+        instrument: instrument ?? config.instrument,
         timeframe: config.timeframe,
         strategyVersion: config.version,
         barOpenTime: current.openTime,
@@ -101,7 +102,7 @@ export function createDonchianEmaBreakoutStrategy(config: DonchianEmaBreakoutCon
   }
 }
 
-export const XAUUSD_DONCHIAN_V1 = createDonchianEmaBreakoutStrategy({
+export const XAUUSD_DONCHIAN_V1_CONFIG: DonchianEmaBreakoutConfig = {
   version: 'xauusd-1h-donchian-20-ema50-atr14-v1',
   instrument: 'XAU/USD',
   timeframe: '1h',
@@ -110,4 +111,6 @@ export const XAUUSD_DONCHIAN_V1 = createDonchianEmaBreakoutStrategy({
   atrPeriod: 14,
   stopAtrMultiple: '1.5',
   rewardRisk: '2',
-})
+}
+
+export const XAUUSD_DONCHIAN_V1 = createDonchianEmaBreakoutStrategy(XAUUSD_DONCHIAN_V1_CONFIG)

@@ -168,7 +168,7 @@ export function buildCsp(nonce: string, isDev: boolean): string {
     "style-src 'self'",
     "img-src 'self' data:",
     "font-src 'self'",
-    "connect-src 'self'",
+    "connect-src 'self' wss://api.derivws.com",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -1,17 +1,15 @@
-const SCAN_MINUTES = [1, 16, 31, 46] as const
-
+/** The 1-minute strategy scans on every worker tick (once per minute). */
 export function isScanDue(now: Date): boolean {
-  return now.getUTCMinutes() % 15 === 1
+  void now
+  return true
 }
 
+/** The next worker tick starts at five seconds past the next minute. */
 export function nextScanAt(now: Date): Date {
   const result = new Date(now)
-  result.setUTCSeconds(0, 0)
-  const nextMinute = SCAN_MINUTES.find((minute) => minute > now.getUTCMinutes())
-  if (nextMinute !== undefined) {
-    result.setUTCMinutes(nextMinute)
-  } else {
-    result.setUTCHours(now.getUTCHours() + 1, SCAN_MINUTES[0], 0, 0)
+  result.setUTCSeconds(5, 0)
+  if (result.getTime() <= now.getTime()) {
+    result.setUTCMinutes(result.getUTCMinutes() + 1)
   }
   return result
 }

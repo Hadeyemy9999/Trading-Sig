@@ -118,6 +118,7 @@ describe('buildCsp', () => {
     expect(csp).not.toContain('unsafe-inline')
     expect(csp).toContain("frame-ancestors 'none'")
     expect(csp).toContain("object-src 'none'")
+    expect(csp).toContain("connect-src 'self' wss://api.derivws.com")
   })
 
   it('allows eval only in development', () => {

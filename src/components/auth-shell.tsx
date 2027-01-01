@@ -4,11 +4,11 @@ export function AuthShell({ title, children }: { title: string; children: ReactN
   return (
     <main
       id="main"
-      className="min-h-dvh bg-paper text-ink min-[760px]:grid min-[760px]:grid-cols-[44%_1fr]"
+      className="flex-1 bg-paper text-ink min-[760px]:grid min-[760px]:grid-cols-[44%_1fr]"
     >
       <section
         aria-labelledby="auth-headline"
-        className="flex flex-col bg-ink px-6 py-8 text-surface min-[760px]:min-h-dvh min-[760px]:justify-between min-[760px]:px-12 min-[760px]:py-12"
+        className="flex flex-col bg-ink px-6 py-8 text-surface min-[760px]:justify-between min-[760px]:px-12 min-[760px]:py-12"
       >
         <p className="font-display text-xl font-semibold tracking-[-0.03em]">Bellwether</p>
         <div className="mt-8 max-w-md min-[760px]:mt-0">
@@ -19,8 +19,8 @@ export function AuthShell({ title, children }: { title: string; children: ReactN
             The setup reaches you.
           </h1>
           <p className="mt-4 text-base leading-[1.55] text-paper/80">
-            Bellwether watches XAU/USD for one fixed setup and sends the signal to Telegram or SMS.
-            You decide what to do next.
+            Bellwether watches 14 pairs for one fixed 1-minute crossover setup and sends the
+            signal to Telegram or SMS. You decide what to do next.
           </p>
         </div>
         <div aria-hidden="true" className="hidden min-[760px]:block" />

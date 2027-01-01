@@ -17,13 +17,12 @@ import {
 const now = new Date('2026-12-29T14:16:05.000Z')
 
 const signal: AlertMessageSignal = {
-  instrument: 'XAU/USD',
-  timeframe: '1h',
-  barOpenTime: new Date('2026-12-29T13:00:00Z'),
+  instrument: 'EUR/USD',
+  timeframe: '1m',
+  barOpenTime: new Date('2026-12-29T13:59:00Z'),
   direction: 'long',
-  entryPrice: '2341.2',
-  stopPrice: '2326.8',
-  targetPrice: '2370',
+  entryPrice: '1.08542',
+  durationMinutes: 15,
 }
 
 const telegramDelivery: ClaimedDelivery = {

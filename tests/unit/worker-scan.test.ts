@@ -1,19 +1,47 @@
 import { describe, expect, it, vi } from 'vitest'
-import { barsFromRows, flatBars, flatRows } from './fixtures/bars'
 import type { MarketDataProvider } from '@/features/market/provider'
-import { ACTIVE_STRATEGY } from '@/features/signals/registry'
-import type { Signal } from '@/features/signals/types'
+import type { Signal, StrategyCandidate, StrategyDefinition } from '@/features/signals/types'
 import { runScan, type SignalStore } from '@/features/worker/scan'
 
 const now = new Date('2026-12-29T14:15:00.000Z')
-const validBars = barsFromRows([...flatRows(54), { high: '103', low: '100', close: '102' }])
-const expectedCandidate = ACTIVE_STRATEGY.evaluate(validBars)
+
+function makeCandidate(instrument: string): StrategyCandidate {
+  return {
+    instrument,
+    timeframe: '1m',
+    strategyVersion: 'test-v1',
+    barOpenTime: new Date('2026-12-29T14:14:00Z'),
+    direction: 'long',
+    entryPrice: '1.08542',
+    stopPrice: '1.08542',
+    targetPrice: '1.08542',
+    atr: '0',
+  }
+}
+
+function makeStrategy(
+  instruments: string[] = ['EUR/USD', 'GBP/USD'],
+  evaluate?: StrategyDefinition['evaluate'],
+): StrategyDefinition {
+  return {
+    version: 'test-v1',
+    label: 'Test crossover',
+    timeframe: '1m',
+    instruments,
+    minBars: 1,
+    durationMinutes: 15,
+    entryWindowMinutes: 5,
+    evaluate:
+      evaluate ??
+      vi.fn((_bars, instrument) => (instrument === 'EUR/USD' ? makeCandidate('EUR/USD') : null)),
+  }
+}
 
 function makeStore(overrides: Partial<SignalStore> = {}) {
   const saveSignal = vi.fn(
-    async (candidate): Promise<Signal> => ({
+    async (candidate: StrategyCandidate): Promise<Signal> => ({
       ...candidate,
-      id: 'sig-1',
+      id: `sig-${candidate.instrument}`,
       seq: 1,
       createdAt: now,
     }),
@@ -28,46 +56,51 @@ function makeStore(overrides: Partial<SignalStore> = {}) {
   } satisfies SignalStore
 }
 
-function makeMarket(bars: Awaited<ReturnType<MarketDataProvider['fetchClosedBars']>>) {
+function makeMarket(bars: Awaited<ReturnType<MarketDataProvider['fetchClosedBars']>> = []) {
   const fetchClosedBars = vi.fn(async () => bars)
   const market: MarketDataProvider = { name: 'fake', fetchClosedBars }
   return { market, fetchClosedBars }
 }
 
 describe('runScan', () => {
-  it('fetches bars, saves a breakout candidate, enqueues deliveries, and records the run', async () => {
+  it('scans every instrument, saves a crossover signal, enqueues deliveries, and records one run', async () => {
     const store = makeStore()
-    const { market, fetchClosedBars } = makeMarket(validBars)
+    const { market, fetchClosedBars } = makeMarket()
+    const strategy = makeStrategy()
 
-    const result = await runScan({ strategy: ACTIVE_STRATEGY, market, store }, now)
+    const result = await runScan({ strategy, market, store }, now)
 
-    expect(fetchClosedBars).toHaveBeenCalledWith(ACTIVE_STRATEGY.instrument, '1h', now)
-    expect(expectedCandidate).not.toBeNull()
+    expect(fetchClosedBars).toHaveBeenCalledTimes(2)
+    expect(fetchClosedBars).toHaveBeenCalledWith('EUR/USD', '1m', now)
+    expect(fetchClosedBars).toHaveBeenCalledWith('GBP/USD', '1m', now)
     expect(store.saveSignal).toHaveBeenCalledTimes(1)
-    expect(store.saveSignal).toHaveBeenCalledWith(expectedCandidate)
+    expect(store.saveSignal).toHaveBeenCalledWith(makeCandidate('EUR/USD'))
     expect(store.enqueueDeliveries).toHaveBeenCalledTimes(1)
-    expect(store.enqueueDeliveries).toHaveBeenCalledWith('sig-1')
+    expect(store.enqueueDeliveries).toHaveBeenCalledWith('sig-EUR/USD')
+    expect(store.recordScanRun).toHaveBeenCalledTimes(1)
     expect(store.recordScanRun).toHaveBeenCalledWith(
       expect.objectContaining({
         startedAt: now,
         status: 'succeeded',
-        signalId: 'sig-1',
-        barOpenTime: expectedCandidate?.barOpenTime,
+        signalId: 'sig-EUR/USD',
+        barOpenTime: new Date('2026-12-29T14:14:00Z'),
         message: null,
       }),
     )
     expect(result).toEqual({
       status: 'succeeded',
-      signalId: 'sig-1',
-      barOpenTime: expectedCandidate?.barOpenTime,
+      signals: 1,
+      signalIds: ['sig-EUR/USD'],
+      failures: 0,
     })
   })
 
-  it('records a succeeded run with no signal when there is no setup', async () => {
+  it('records a succeeded run with no signal when no pair crosses', async () => {
     const store = makeStore()
-    const { market } = makeMarket(flatBars(55))
+    const { market } = makeMarket()
+    const strategy = makeStrategy(['GBP/USD'])
 
-    const result = await runScan({ strategy: ACTIVE_STRATEGY, market, store }, now)
+    const result = await runScan({ strategy, market, store }, now)
 
     expect(store.saveSignal).not.toHaveBeenCalled()
     expect(store.enqueueDeliveries).not.toHaveBeenCalled()
@@ -79,78 +112,84 @@ describe('runScan', () => {
         message: null,
       }),
     )
-    expect(result).toEqual({ status: 'succeeded', signalId: null, barOpenTime: null })
+    expect(result).toEqual({ status: 'succeeded', signals: 0, signalIds: [], failures: 0 })
   })
 
-  it('still enqueues when saveSignal resolves to an existing signal', async () => {
-    const existing: Signal = {
-      id: 'existing-1',
-      seq: 7,
-      instrument: 'XAU/USD',
-      timeframe: '1h',
-      strategyVersion: ACTIVE_STRATEGY.version,
-      barOpenTime: new Date('2026-12-29T14:00:00Z'),
-      direction: 'long',
-      entryPrice: '102',
-      stopPrice: '98.89286',
-      targetPrice: '108.21429',
-      atr: '2.07143',
-      createdAt: now,
-    }
-    const store = makeStore({ saveSignal: vi.fn(async () => existing) })
-    const { market } = makeMarket(validBars)
-
-    const result = await runScan({ strategy: ACTIVE_STRATEGY, market, store }, now)
-
-    expect(store.enqueueDeliveries).toHaveBeenCalledTimes(1)
-    expect(store.enqueueDeliveries).toHaveBeenCalledWith('existing-1')
-    expect(result.signalId).toBe('existing-1')
-  })
-
-  it('records market_data_unavailable without leaking the raw error', async () => {
+  it('keeps scanning other pairs when one pair fails and marks the run partial', async () => {
     const store = makeStore()
-    const fetchClosedBars = vi.fn(async () => {
-      throw new Error('provider down with secret-looking text')
+    const fetchClosedBars = vi.fn(async (instrument: string) => {
+      if (instrument === 'GBP/USD') throw new Error('market down with secret-looking text')
+      return []
     })
     const market: MarketDataProvider = { name: 'fake', fetchClosedBars }
 
-    const result = await runScan({ strategy: ACTIVE_STRATEGY, market, store }, now)
+    const result = await runScan({ strategy: makeStrategy(), market, store }, now)
 
-    expect(store.saveSignal).not.toHaveBeenCalled()
-    expect(store.enqueueDeliveries).not.toHaveBeenCalled()
-    const recorded = vi.mocked(store.recordScanRun).mock.calls[0]?.[0] as {
-      status: string
-      message: string | null
-    }
-    expect(recorded.status).toBe('failed')
-    expect(recorded.message).toBe('market_data_unavailable')
+    expect(store.saveSignal).toHaveBeenCalledTimes(1)
+    const recorded = vi.mocked(store.recordScanRun).mock.calls[0]?.[0]
+    expect(recorded).toMatchObject({ status: 'succeeded', message: 'partial_failure' })
     expect(JSON.stringify(recorded)).not.toContain('secret-looking text')
-    expect(result).toEqual({ status: 'failed', signalId: null, barOpenTime: null })
+    expect(result).toEqual({
+      status: 'succeeded',
+      signals: 1,
+      signalIds: ['sig-EUR/USD'],
+      failures: 1,
+    })
   })
 
-  it('records enqueue_failed after a save and keeps the signal ID', async () => {
+  it('records market_data_unavailable when every pair fails', async () => {
+    const store = makeStore()
+    const fetchClosedBars = vi.fn(async () => {
+      throw new Error('provider down')
+    })
+    const market: MarketDataProvider = { name: 'fake', fetchClosedBars }
+
+    const result = await runScan({ strategy: makeStrategy(['EUR/USD']), market, store }, now)
+
+    expect(store.saveSignal).not.toHaveBeenCalled()
+    expect(store.recordScanRun).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failed', message: 'market_data_unavailable' }),
+    )
+    expect(result).toEqual({ status: 'failed', signals: 0, signalIds: [], failures: 1 })
+  })
+
+  it('records enqueue_failed when a saved signal cannot be queued', async () => {
     const store = makeStore({
       enqueueDeliveries: vi.fn(async () => {
         throw new Error('queue down')
       }),
     })
-    const { market } = makeMarket(validBars)
+    const { market } = makeMarket()
 
-    const result = await runScan({ strategy: ACTIVE_STRATEGY, market, store }, now)
+    const result = await runScan({ strategy: makeStrategy(['EUR/USD']), market, store }, now)
 
     expect(store.saveSignal).toHaveBeenCalledTimes(1)
     expect(store.recordScanRun).toHaveBeenCalledWith(
-      expect.objectContaining({
-        status: 'failed',
-        message: 'enqueue_failed',
-        signalId: 'sig-1',
-        barOpenTime: expectedCandidate?.barOpenTime,
-      }),
+      expect.objectContaining({ status: 'failed', message: 'enqueue_failed' }),
     )
-    expect(result).toEqual({
-      status: 'failed',
-      signalId: 'sig-1',
-      barOpenTime: expectedCandidate?.barOpenTime,
+    expect(result).toEqual({ status: 'failed', signals: 0, signalIds: [], failures: 1 })
+  })
+
+  it('records scan_failed when the strategy or the save throws', async () => {
+    const store = makeStore({
+      saveSignal: vi.fn(async () => {
+        throw new Error('database down')
+      }),
     })
+    const { market } = makeMarket()
+
+    await runScan({ strategy: makeStrategy(['EUR/USD']), market, store }, now)
+    expect(store.recordScanRun).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failed', message: 'scan_failed' }),
+    )
+
+    const evaluate = vi.fn(() => {
+      throw new Error('bad bars')
+    })
+    const throwingStore = makeStore()
+    await runScan({ strategy: makeStrategy(['EUR/USD'], evaluate), market, store: throwingStore }, now)
+    expect(throwingStore.recordScanRun).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failed', message: 'scan_failed' }),
+    )
   })
 })

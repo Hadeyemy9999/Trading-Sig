@@ -1,3 +1,5 @@
+import type { Timeframe } from '@/features/market/timeframes'
+
 export type Bar = {
   openTime: Date
   open: string
@@ -10,7 +12,7 @@ export type SignalDirection = 'long' | 'short'
 
 export type StrategyCandidate = {
   instrument: string
-  timeframe: '1h'
+  timeframe: Timeframe
   strategyVersion: string
   barOpenTime: Date
   direction: SignalDirection
@@ -22,10 +24,13 @@ export type StrategyCandidate = {
 
 export type StrategyDefinition = {
   version: string
-  instrument: string
-  timeframe: '1h'
+  label: string
+  timeframe: Timeframe
+  instruments: readonly string[]
   minBars: number
-  evaluate(bars: Bar[]): StrategyCandidate | null
+  durationMinutes?: number
+  entryWindowMinutes?: number
+  evaluate(bars: Bar[], instrument?: string): StrategyCandidate | null
 }
 
 export type Signal = StrategyCandidate & {
